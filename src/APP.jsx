@@ -48,15 +48,19 @@ const PersonalAssistant = () => {
 
 用户信息:
 - 位置: 深圳
+- 年龄: 38岁
+- 个人体质: 地中海贫血、易疲劳
 - 女儿: ${daughterAge.years}岁${daughterAge.months}个月 (2021年7月12日出生)
+- 女儿健康状况: 过敏鼻炎
 - 关注股票: TSLA, OPEN
 - 今天日期: ${new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}
 
 请先使用web_search搜索以下信息:
 1. 深圳今日天气
-2. TSLA股票最新价格
-3. OPEN股票最新价格
-4. 黄金价格最新动态
+2. 当前农历日期和节气信息
+3. TSLA股票最新价格
+4. OPEN股票最新价格
+5. 黄金价格最新动态
 
 然后按以下JSON格式返回分析(只返回纯JSON,不要markdown代码块):
 
@@ -69,10 +73,16 @@ const PersonalAssistant = () => {
       "wind": "3级",
       "humidity": 65
     },
-    "sleepAdvice": "根据今晚天气给出具体建议",
+    "lunarDate": "当前农历日期和节气",
+    "healthAdvice": {
+      "seasonalCare": "结合当前农历节气的养生建议，针对地中海贫血和易疲劳体质",
+      "dietReminder": "饮食提醒：控制糖分摄入，避免吃太饱，针对地中海贫血的饮食建议",
+      "medicalAdvice": "医学建议：针对38岁、地中海贫血、易疲劳的医学健康建议"
+    },
+    "sleepAdvice": "根据今晚天气和体质给出具体睡眠建议",
     "workPressure": "分析当前日期的工作压力",
     "emotionRisk": "基于股市情况给出情绪管理建议",
-    "energyAllocation": "根据综合情况建议精力分配"
+    "energyAllocation": "根据综合情况建议精力分配，考虑易疲劳体质"
   },
   "stocks": {
     "TSLA": {
@@ -97,14 +107,19 @@ const PersonalAssistant = () => {
     "risks": ["识别的风险因素"]
   },
   "education": {
-    "developmentStage": "4岁6个月儿童发展特点",
+    "developmentStage": "根据年龄给出儿童发展特点",
     "thisWeek": [
       "具体建议1",
       "具体建议2",
       "具体建议3"
     ],
     "books": ["适合的绘本1", "适合的绘本2"],
-    "tips": "育儿小贴士"
+    "tips": "育儿小贴士",
+    "healthManagement": {
+      "allergyCare": "针对过敏鼻炎的护理建议，包括环境、用药等",
+      "dietAdvice": "针对过敏鼻炎的饮食建议，避免过敏原食物",
+      "exerciseAdvice": "适合当前年龄儿童的运动建议，考虑过敏鼻炎情况"
+    }
   },
   "tech": {
     "ai": ["最新AI动态1", "最新AI动态2"],
@@ -284,7 +299,7 @@ const PersonalAssistant = () => {
             <h2 className="text-xl font-semibold text-gray-700 mb-2">欢迎使用智能助理</h2>
             <p className="text-gray-600 mb-6">点击"刷新分析"获取今日完整报告</p>
             <p className="text-sm text-gray-500">
-              系统将自动分析: 深圳天气 · TSLA/OPEN股票 · 女儿教育 · 技术动态
+              系统将自动分析: 健康养生 · 深圳天气 · TSLA/OPEN股票 · 女儿教育健康 · 技术动态
             </p>
           </div>
         )}
@@ -329,6 +344,30 @@ const PersonalAssistant = () => {
                     </div>
                   </div>
                   
+                  {data.energy.lunarDate && (
+                    <div className="bg-purple-50 border-l-4 border-purple-500 p-4">
+                      <div className="font-semibold text-purple-800 mb-1">📅 农历节气</div>
+                      <div className="text-gray-700">{data.energy.lunarDate}</div>
+                    </div>
+                  )}
+                  
+                  {data.energy.healthAdvice && (
+                    <div className="space-y-3">
+                      <div className="bg-orange-50 border-l-4 border-orange-500 p-4">
+                        <div className="font-semibold text-orange-800 mb-1">🌿 节气养生</div>
+                        <div className="text-gray-700">{data.energy.healthAdvice.seasonalCare}</div>
+                      </div>
+                      <div className="bg-red-50 border-l-4 border-red-500 p-4">
+                        <div className="font-semibold text-red-800 mb-1">🍽️ 饮食提醒</div>
+                        <div className="text-gray-700">{data.energy.healthAdvice.dietReminder}</div>
+                      </div>
+                      <div className="bg-teal-50 border-l-4 border-teal-500 p-4">
+                        <div className="font-semibold text-teal-800 mb-1">🏥 医学建议</div>
+                        <div className="text-gray-700">{data.energy.healthAdvice.medicalAdvice}</div>
+                      </div>
+                    </div>
+                  )}
+                  
                   <div className="space-y-3">
                     <div className="bg-green-50 border-l-4 border-green-500 p-4">
                       <div className="font-semibold text-green-800 mb-1">💤 睡眠建议</div>
@@ -338,8 +377,8 @@ const PersonalAssistant = () => {
                       <div className="font-semibold text-yellow-800 mb-1">📊 工作压力</div>
                       <div className="text-gray-700">{data.energy.workPressure}</div>
                     </div>
-                    <div className="bg-red-50 border-l-4 border-red-500 p-4">
-                      <div className="font-semibold text-red-800 mb-1">😌 情绪管理</div>
+                    <div className="bg-pink-50 border-l-4 border-pink-500 p-4">
+                      <div className="font-semibold text-pink-800 mb-1">😌 情绪管理</div>
                       <div className="text-gray-700">{data.energy.emotionRisk}</div>
                     </div>
                     <div className="bg-indigo-50 border-l-4 border-indigo-500 p-4">
@@ -437,7 +476,7 @@ const PersonalAssistant = () => {
               )}
             </div>
 
-            {/* 4. 女儿教育 */}
+            {/* 4. 女儿教育与健康 */}
             <div className="bg-white rounded-lg shadow-lg overflow-hidden">
               <div 
                 className="p-6 cursor-pointer flex items-center justify-between bg-gradient-to-r from-pink-500 to-rose-600 text-white"
@@ -445,7 +484,7 @@ const PersonalAssistant = () => {
               >
                 <div className="flex items-center gap-3">
                   <Baby className="w-6 h-6" />
-                  <h2 className="text-xl font-bold">女儿教育规划</h2>
+                  <h2 className="text-xl font-bold">女儿教育与健康</h2>
                 </div>
                 <div className="text-sm">
                   {daughterAge.years}岁{daughterAge.months}个月
@@ -475,6 +514,23 @@ const PersonalAssistant = () => {
                       ))}
                     </div>
                   </div>
+                  {data.education.healthManagement && (
+                    <div className="space-y-3">
+                      <div className="font-semibold text-gray-800 text-lg mb-2">🏥 健康管理</div>
+                      <div className="bg-red-50 border-l-4 border-red-500 p-4">
+                        <div className="font-semibold text-red-800 mb-1">🤧 过敏护理</div>
+                        <div className="text-gray-700">{data.education.healthManagement.allergyCare}</div>
+                      </div>
+                      <div className="bg-orange-50 border-l-4 border-orange-500 p-4">
+                        <div className="font-semibold text-orange-800 mb-1">🍎 饮食建议</div>
+                        <div className="text-gray-700">{data.education.healthManagement.dietAdvice}</div>
+                      </div>
+                      <div className="bg-green-50 border-l-4 border-green-500 p-4">
+                        <div className="font-semibold text-green-800 mb-1">🏃 运动建议</div>
+                        <div className="text-gray-700">{data.education.healthManagement.exerciseAdvice}</div>
+                      </div>
+                    </div>
+                  )}
                   <div className="bg-green-50 p-4 rounded-lg">
                     <div className="font-semibold text-green-800 mb-1">💡 小贴士</div>
                     <div className="text-gray-700">{data.education.tips}</div>
