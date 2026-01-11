@@ -1,0 +1,535 @@
+import React, { useState, useEffect } from 'react';
+import { Activity, TrendingUp, Cloud, Baby, BookOpen, AlertCircle, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
+
+const PersonalAssistant = () => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [data, setData] = useState(null);
+  const [expandedSections, setExpandedSections] = useState({
+    energy: true,
+    stocks: true,
+    macro: false,
+    education: false,
+    tech: false
+  });
+
+  // 女儿年龄计算
+  const calculateAge = () => {
+    const birthday = new Date('2021-07-12');
+    const today = new Date();
+    const months = (today.getFullYear() - birthday.getFullYear()) * 12 + 
+                   (today.getMonth() - birthday.getMonth());
+    const years = Math.floor(months / 12);
+    const remainingMonths = months % 12;
+    return { years, months: remainingMonths, totalMonths: months };
+  };
+
+  const daughterAge = calculateAge();
+
+  // 获取完整分析
+  const fetchAnalysis = async () => {
+    setLoading(true);
+    setError(null);
+    
+    try {
+      console.log('开始获取分析...');
+      
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 4000,
+          messages: [{
+            role: 'user',
+            content: `你是一个智能个人助理。请使用web_search工具搜索最新信息，然后为深圳用户生成今日完整分析报告。
+
+用户信息:
+- 位置: 深圳
+- 女儿: ${daughterAge.years}岁${daughterAge.months}个月 (2021年7月12日出生)
+- 关注股票: TSLA, OPEN
+- 今天日期: ${new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}
+
+请先使用web_search搜索以下信息:
+1. 深圳今日天气
+2. TSLA股票最新价格
+3. OPEN股票最新价格
+4. 黄金价格最新动态
+
+然后按以下JSON格式返回分析(只返回纯JSON,不要markdown代码块):
+
+{
+  "energy": {
+    "score": 75,
+    "weather": {
+      "temp": 18,
+      "condition": "多云",
+      "wind": "3级",
+      "humidity": 65
+    },
+    "sleepAdvice": "根据今晚天气给出具体建议",
+    "workPressure": "分析当前日期的工作压力",
+    "emotionRisk": "基于股市情况给出情绪管理建议",
+    "energyAllocation": "根据综合情况建议精力分配"
+  },
+  "stocks": {
+    "TSLA": {
+      "price": 385.50,
+      "change": -2.3,
+      "volume": "高于平均",
+      "alert": "如果跌幅>2%则提示",
+      "analysis": "基于搜索结果分析"
+    },
+    "OPEN": {
+      "price": 28.40,
+      "change": 1.2,
+      "volume": "正常",
+      "alert": null,
+      "analysis": "基于搜索结果分析"
+    }
+  },
+  "macro": {
+    "gold": "基于搜索的黄金价格",
+    "ipo": "本周IPO情况",
+    "policy": "最新政策动态",
+    "risks": ["识别的风险因素"]
+  },
+  "education": {
+    "developmentStage": "4岁6个月儿童发展特点",
+    "thisWeek": [
+      "具体建议1",
+      "具体建议2",
+      "具体建议3"
+    ],
+    "books": ["适合的绘本1", "适合的绘本2"],
+    "tips": "育儿小贴士"
+  },
+  "tech": {
+    "ai": ["最新AI动态1", "最新AI动态2"],
+    "graphics": ["图形技术更新1", "图形技术更新2"],
+    "quant": ["量化技术进展1", "量化技术进展2"],
+    "learning": "基于当前精力状态的学习建议"
+  }
+}`
+          }],
+          tools: [{
+            type: 'web_search_20250305',
+            name: 'web_search'
+          }]
+        })
+      });
+
+      console.log('API响应状态:', response.status);
+
+      if (!response.ok) {
+        throw new Error(`API请求失败: ${response.status}`);
+      }
+
+      const result = await response.json();
+      console.log('API返回结果:', result);
+
+      // 提取文本内容
+      let analysisText = '';
+      if (result.content && Array.isArray(result.content)) {
+        analysisText = result.content
+          .filter(item => item.type === 'text')
+          .map(item => item.text)
+          .join('\n');
+      }
+
+      console.log('提取的文本:', analysisText);
+
+      if (!analysisText) {
+        throw new Error('未能从API获取有效响应');
+      }
+
+      // 清理JSON格式
+      analysisText = analysisText
+        .replace(/```json\s*/g, '')
+        .replace(/```\s*/g, '')
+        .trim();
+
+      // 尝试找到JSON对象
+      const jsonStart = analysisText.indexOf('{');
+      const jsonEnd = analysisText.lastIndexOf('}');
+      
+      if (jsonStart !== -1 && jsonEnd !== -1) {
+        analysisText = analysisText.substring(jsonStart, jsonEnd + 1);
+      }
+
+      console.log('清理后的JSON:', analysisText);
+
+      const analysisData = JSON.parse(analysisText);
+      console.log('解析后的数据:', analysisData);
+      
+      setData(analysisData);
+      
+      // 保存到存储
+      try {
+        await window.storage.set('latest_analysis', JSON.stringify({
+          data: analysisData,
+          timestamp: new Date().toISOString()
+        }));
+        console.log('数据已保存到存储');
+      } catch (storageError) {
+        console.warn('保存到存储失败:', storageError);
+      }
+      
+    } catch (err) {
+      console.error('分析失败详情:', err);
+      setError(err.message || '获取分析失败');
+      
+      // 尝试加载缓存数据
+      try {
+        const saved = await window.storage.get('latest_analysis');
+        if (saved && saved.value) {
+          const parsed = JSON.parse(saved.value);
+          setData(parsed.data);
+          setError('使用缓存数据 (最后更新: ' + new Date(parsed.timestamp).toLocaleString('zh-CN') + ')');
+        }
+      } catch (cacheError) {
+        console.error('加载缓存失败:', cacheError);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 初始加载缓存数据
+  useEffect(() => {
+    const loadCache = async () => {
+      try {
+        const saved = await window.storage.get('latest_analysis');
+        if (saved && saved.value) {
+          const parsed = JSON.parse(saved.value);
+          setData(parsed.data);
+          console.log('已加载缓存数据');
+        }
+      } catch (e) {
+        console.log('无缓存数据:', e);
+      }
+    };
+    loadCache();
+  }, []);
+
+  const toggleSection = (section) => {
+    setExpandedSections(prev => ({
+      ...prev,
+      [section]: !prev[section]
+    }));
+  };
+
+  const getStockColor = (change) => {
+    if (change > 0) return 'text-green-600';
+    if (change < 0) return 'text-red-600';
+    return 'text-gray-600';
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+      <div className="max-w-6xl mx-auto">
+        {/* 头部 */}
+        <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold text-gray-800">智能个人助理</h1>
+              <p className="text-gray-600 mt-1">
+                {new Date().toLocaleDateString('zh-CN', { 
+                  year: 'numeric', 
+                  month: 'long', 
+                  day: 'numeric', 
+                  weekday: 'long' 
+                })}
+              </p>
+            </div>
+            <button
+              onClick={fetchAnalysis}
+              disabled={loading}
+              className="flex items-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+              {loading ? '分析中...' : '刷新分析'}
+            </button>
+          </div>
+        </div>
+
+        {/* 错误提示 */}
+        {error && (
+          <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
+            <div className="flex items-start">
+              <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5 mr-2" />
+              <div>
+                <p className="text-yellow-800 font-semibold">提示</p>
+                <p className="text-yellow-700 text-sm mt-1">{error}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 加载状态 */}
+        {loading && (
+          <div className="bg-white rounded-lg shadow-lg p-12 text-center">
+            <RefreshCw className="w-16 h-16 mx-auto text-indigo-600 animate-spin mb-4" />
+            <p className="text-gray-600 text-lg">正在分析中...</p>
+            <p className="text-gray-500 text-sm mt-2">正在搜索最新数据并生成报告</p>
+          </div>
+        )}
+
+        {/* 欢迎界面 */}
+        {!data && !loading && (
+          <div className="bg-white rounded-lg shadow-lg p-12 text-center">
+            <Activity className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+            <h2 className="text-xl font-semibold text-gray-700 mb-2">欢迎使用智能助理</h2>
+            <p className="text-gray-600 mb-6">点击"刷新分析"获取今日完整报告</p>
+            <p className="text-sm text-gray-500">
+              系统将自动分析: 深圳天气 · TSLA/OPEN股票 · 女儿教育 · 技术动态
+            </p>
+          </div>
+        )}
+
+        {/* 主内容 */}
+        {data && (
+          <div className="space-y-4">
+            {/* 1. 精力状态管理 */}
+            <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+              <div 
+                className="p-6 cursor-pointer flex items-center justify-between bg-gradient-to-r from-purple-500 to-indigo-600 text-white"
+                onClick={() => toggleSection('energy')}
+              >
+                <div className="flex items-center gap-3">
+                  <Activity className="w-6 h-6" />
+                  <h2 className="text-xl font-bold">精力状态管理</h2>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-2xl font-bold">{data.energy.score}%</span>
+                  {expandedSections.energy ? <ChevronUp /> : <ChevronDown />}
+                </div>
+              </div>
+              
+              {expandedSections.energy && (
+                <div className="p-6 space-y-4">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="bg-blue-50 p-4 rounded-lg">
+                      <div className="text-sm text-gray-600">温度</div>
+                      <div className="text-2xl font-bold text-blue-600">{data.energy.weather.temp}°C</div>
+                    </div>
+                    <div className="bg-blue-50 p-4 rounded-lg">
+                      <div className="text-sm text-gray-600">天气</div>
+                      <div className="text-lg font-semibold">{data.energy.weather.condition}</div>
+                    </div>
+                    <div className="bg-blue-50 p-4 rounded-lg">
+                      <div className="text-sm text-gray-600">风力</div>
+                      <div className="text-lg font-semibold">{data.energy.weather.wind}</div>
+                    </div>
+                    <div className="bg-blue-50 p-4 rounded-lg">
+                      <div className="text-sm text-gray-600">湿度</div>
+                      <div className="text-lg font-semibold">{data.energy.weather.humidity}%</div>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-3">
+                    <div className="bg-green-50 border-l-4 border-green-500 p-4">
+                      <div className="font-semibold text-green-800 mb-1">💤 睡眠建议</div>
+                      <div className="text-gray-700">{data.energy.sleepAdvice}</div>
+                    </div>
+                    <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4">
+                      <div className="font-semibold text-yellow-800 mb-1">📊 工作压力</div>
+                      <div className="text-gray-700">{data.energy.workPressure}</div>
+                    </div>
+                    <div className="bg-red-50 border-l-4 border-red-500 p-4">
+                      <div className="font-semibold text-red-800 mb-1">😌 情绪管理</div>
+                      <div className="text-gray-700">{data.energy.emotionRisk}</div>
+                    </div>
+                    <div className="bg-indigo-50 border-l-4 border-indigo-500 p-4">
+                      <div className="font-semibold text-indigo-800 mb-1">⚡ 精力分配</div>
+                      <div className="text-gray-700">{data.energy.energyAllocation}</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 2. 股票监测 */}
+            <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+              <div 
+                className="p-6 cursor-pointer flex items-center justify-between bg-gradient-to-r from-green-500 to-emerald-600 text-white"
+                onClick={() => toggleSection('stocks')}
+              >
+                <div className="flex items-center gap-3">
+                  <TrendingUp className="w-6 h-6" />
+                  <h2 className="text-xl font-bold">股票监测</h2>
+                </div>
+                {expandedSections.stocks ? <ChevronUp /> : <ChevronDown />}
+              </div>
+              
+              {expandedSections.stocks && (
+                <div className="p-6 space-y-4">
+                  {Object.entries(data.stocks).map(([symbol, stock]) => (
+                    <div key={symbol} className="border rounded-lg p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <div>
+                          <h3 className="text-2xl font-bold text-gray-800">{symbol}</h3>
+                          <div className="flex items-center gap-3 mt-1">
+                            <span className="text-3xl font-bold">${stock.price}</span>
+                            <span className={`text-xl font-semibold ${getStockColor(stock.change)}`}>
+                              {stock.change > 0 ? '+' : ''}{stock.change}%
+                            </span>
+                          </div>
+                        </div>
+                        {stock.alert && (
+                          <div className="bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm font-semibold">
+                            ⚠️ {stock.alert}
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-sm text-gray-600 mb-2">
+                        成交量: {stock.volume}
+                      </div>
+                      <div className="text-gray-700 bg-gray-50 p-3 rounded">
+                        {stock.analysis}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 3. 宏观环境 */}
+            <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+              <div 
+                className="p-6 cursor-pointer flex items-center justify-between bg-gradient-to-r from-amber-500 to-orange-600 text-white"
+                onClick={() => toggleSection('macro')}
+              >
+                <div className="flex items-center gap-3">
+                  <AlertCircle className="w-6 h-6" />
+                  <h2 className="text-xl font-bold">宏观环境监测</h2>
+                </div>
+                {expandedSections.macro ? <ChevronUp /> : <ChevronDown />}
+              </div>
+              
+              {expandedSections.macro && (
+                <div className="p-6 space-y-3">
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div className="bg-yellow-50 p-4 rounded-lg">
+                      <div className="font-semibold text-yellow-800 mb-1">🪙 黄金</div>
+                      <div className="text-gray-700">{data.macro.gold}</div>
+                    </div>
+                    <div className="bg-blue-50 p-4 rounded-lg">
+                      <div className="font-semibold text-blue-800 mb-1">🎯 IPO动态</div>
+                      <div className="text-gray-700">{data.macro.ipo}</div>
+                    </div>
+                  </div>
+                  <div className="bg-purple-50 p-4 rounded-lg">
+                    <div className="font-semibold text-purple-800 mb-1">📋 政策动向</div>
+                    <div className="text-gray-700">{data.macro.policy}</div>
+                  </div>
+                  {data.macro.risks && data.macro.risks.length > 0 && (
+                    <div className="bg-red-50 p-4 rounded-lg">
+                      <div className="font-semibold text-red-800 mb-2">⚠️ 风险提示</div>
+                      {data.macro.risks.map((risk, idx) => (
+                        <div key={idx} className="text-gray-700">• {risk}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 4. 女儿教育 */}
+            <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+              <div 
+                className="p-6 cursor-pointer flex items-center justify-between bg-gradient-to-r from-pink-500 to-rose-600 text-white"
+                onClick={() => toggleSection('education')}
+              >
+                <div className="flex items-center gap-3">
+                  <Baby className="w-6 h-6" />
+                  <h2 className="text-xl font-bold">女儿教育规划</h2>
+                </div>
+                <div className="text-sm">
+                  {daughterAge.years}岁{daughterAge.months}个月
+                  {expandedSections.education ? <ChevronUp className="inline ml-2" /> : <ChevronDown className="inline ml-2" />}
+                </div>
+              </div>
+              
+              {expandedSections.education && (
+                <div className="p-6 space-y-4">
+                  <div className="bg-pink-50 p-4 rounded-lg">
+                    <div className="font-semibold text-pink-800 mb-2">🌟 发展阶段</div>
+                    <div className="text-gray-700">{data.education.developmentStage}</div>
+                  </div>
+                  <div className="bg-purple-50 p-4 rounded-lg">
+                    <div className="font-semibold text-purple-800 mb-2">📅 本周建议</div>
+                    {data.education.thisWeek.map((item, idx) => (
+                      <div key={idx} className="text-gray-700 mb-1">• {item}</div>
+                    ))}
+                  </div>
+                  <div className="bg-blue-50 p-4 rounded-lg">
+                    <div className="font-semibold text-blue-800 mb-2">📚 推荐绘本</div>
+                    <div className="flex flex-wrap gap-2">
+                      {data.education.books.map((book, idx) => (
+                        <span key={idx} className="bg-white px-3 py-1 rounded-full text-sm">
+                          {book}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="bg-green-50 p-4 rounded-lg">
+                    <div className="font-semibold text-green-800 mb-1">💡 小贴士</div>
+                    <div className="text-gray-700">{data.education.tips}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 5. 技术学习 */}
+            <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+              <div 
+                className="p-6 cursor-pointer flex items-center justify-between bg-gradient-to-r from-cyan-500 to-blue-600 text-white"
+                onClick={() => toggleSection('tech')}
+              >
+                <div className="flex items-center gap-3">
+                  <BookOpen className="w-6 h-6" />
+                  <h2 className="text-xl font-bold">技术动态追踪</h2>
+                </div>
+                {expandedSections.tech ? <ChevronUp /> : <ChevronDown />}
+              </div>
+              
+              {expandedSections.tech && (
+                <div className="p-6 space-y-4">
+                  <div className="grid md:grid-cols-3 gap-4">
+                    <div className="bg-purple-50 p-4 rounded-lg">
+                      <div className="font-semibold text-purple-800 mb-2">🤖 AI技术</div>
+                      {data.tech.ai.map((item, idx) => (
+                        <div key={idx} className="text-sm text-gray-700 mb-1">• {item}</div>
+                      ))}
+                    </div>
+                    <div className="bg-blue-50 p-4 rounded-lg">
+                      <div className="font-semibold text-blue-800 mb-2">🎨 图形技术</div>
+                      {data.tech.graphics.map((item, idx) => (
+                        <div key={idx} className="text-sm text-gray-700 mb-1">• {item}</div>
+                      ))}
+                    </div>
+                    <div className="bg-green-50 p-4 rounded-lg">
+                      <div className="font-semibold text-green-800 mb-2">📊 量化技术</div>
+                      {data.tech.quant.map((item, idx) => (
+                        <div key={idx} className="text-sm text-gray-700 mb-1">• {item}</div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="bg-indigo-50 p-4 rounded-lg">
+                    <div className="font-semibold text-indigo-800 mb-1">🎯 学习建议</div>
+                    <div className="text-gray-700">{data.tech.learning}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default PersonalAssistant;
