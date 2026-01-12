@@ -26,8 +26,18 @@ const PersonalAssistant = () => {
 
   const daughterAge = calculateAge();
 
+  // 检查缓存是否过期（超过1天）
+  const isCacheExpired = (timestamp) => {
+    if (!timestamp) return true;
+    const cacheDate = new Date(timestamp);
+    const now = new Date();
+    const diffTime = Math.abs(now - cacheDate);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return diffDays > 1; // 超过1天认为过期
+  };
+
   // 获取完整分析
-  const fetchAnalysis = async () => {
+  const fetchAnalysis = async (forceRefresh = true) => {
     setLoading(true);
     setError(null);
     
@@ -196,16 +206,29 @@ const PersonalAssistant = () => {
       console.error('分析失败详情:', err);
       setError(err.message || '获取分析失败');
       
-      // 尝试加载缓存数据
+      // 尝试加载缓存数据（仅在缓存未过期时）
       try {
         const saved = await window.storage.get('latest_analysis');
         if (saved && saved.value) {
           const parsed = JSON.parse(saved.value);
-          setData(parsed.data);
-          setError('使用缓存数据 (最后更新: ' + new Date(parsed.timestamp).toLocaleString('zh-CN') + ')');
+          if (!isCacheExpired(parsed.timestamp)) {
+            setData(parsed.data);
+            setError('API调用失败，使用缓存数据 (最后更新: ' + new Date(parsed.timestamp).toLocaleString('zh-CN') + ')');
+          } else {
+            setError('API调用失败，且缓存已过期。请检查网络连接后重试。');
+            // 清除过期缓存
+            try {
+              await window.storage.remove('latest_analysis');
+            } catch (e) {
+              console.error('清除过期缓存失败:', e);
+            }
+          }
+        } else {
+          setError('API调用失败，且无可用缓存数据。请检查网络连接后重试。');
         }
       } catch (cacheError) {
         console.error('加载缓存失败:', cacheError);
+        setError('API调用失败，且无法加载缓存数据。请检查网络连接后重试。');
       }
     } finally {
       setLoading(false);
@@ -219,8 +242,19 @@ const PersonalAssistant = () => {
         const saved = await window.storage.get('latest_analysis');
         if (saved && saved.value) {
           const parsed = JSON.parse(saved.value);
-          setData(parsed.data);
-          console.log('已加载缓存数据');
+          // 只加载未过期的缓存
+          if (!isCacheExpired(parsed.timestamp)) {
+            setData(parsed.data);
+            console.log('已加载缓存数据 (最后更新: ' + new Date(parsed.timestamp).toLocaleString('zh-CN') + ')');
+          } else {
+            console.log('缓存已过期，需要刷新');
+            // 清除过期缓存
+            try {
+              await window.storage.remove('latest_analysis');
+            } catch (e) {
+              console.error('清除过期缓存失败:', e);
+            }
+          }
         }
       } catch (e) {
         console.log('无缓存数据:', e);
@@ -260,7 +294,7 @@ const PersonalAssistant = () => {
               </p>
             </div>
             <button
-              onClick={fetchAnalysis}
+              onClick={() => fetchAnalysis(true)}
               disabled={loading}
               className="flex items-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
