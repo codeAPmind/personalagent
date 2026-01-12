@@ -5,6 +5,7 @@ const PersonalAssistant = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [data, setData] = useState(null);
+  const [lastRequestTime, setLastRequestTime] = useState(0);
   const [expandedSections, setExpandedSections] = useState({
     energy: true,
     stocks: true,
@@ -38,16 +39,36 @@ const PersonalAssistant = () => {
 
   // 获取完整分析
   const fetchAnalysis = async (forceRefresh = true) => {
+    // 防止频繁请求（至少间隔10秒）
+    const now = Date.now();
+    if (now - lastRequestTime < 10000) {
+      const remainingSeconds = Math.ceil((10000 - (now - lastRequestTime)) / 1000);
+      setError(`请求过于频繁，请等待 ${remainingSeconds} 秒后重试`);
+      return;
+    }
+    
     setLoading(true);
     setError(null);
+    setLastRequestTime(now);
     
     try {
       console.log('开始获取分析...');
+      
+      // 获取API Key（从环境变量或localStorage）
+      const apiKey = import.meta.env.VITE_ANTHROPIC_API_KEY || 
+                     localStorage.getItem('anthropic_api_key') ||
+                     window.ANTHROPIC_API_KEY;
+      
+      if (!apiKey) {
+        throw new Error('未配置API Key。请在环境变量中设置 VITE_ANTHROPIC_API_KEY，或在localStorage中设置 anthropic_api_key');
+      }
       
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
           model: 'claude-sonnet-4-20250514',
@@ -148,8 +169,44 @@ const PersonalAssistant = () => {
 
       console.log('API响应状态:', response.status);
 
+      // 处理429错误（请求频率限制）
+      if (response.status === 429) {
+        const retryAfter = response.headers.get('retry-after') || '60';
+        const errorText = await response.text();
+        let errorMessage = `请求频率超限 (429)。请等待 ${retryAfter} 秒后重试。`;
+        
+        try {
+          const errorJson = JSON.parse(errorText);
+          if (errorJson.error && errorJson.error.message) {
+            errorMessage = `请求频率超限: ${errorJson.error.message}。请等待 ${retryAfter} 秒后重试。`;
+          }
+        } catch (e) {
+          // 忽略JSON解析错误
+        }
+        
+        throw new Error(errorMessage);
+      }
+      
+      // 处理401错误（API Key无效）
+      if (response.status === 401) {
+        throw new Error('API Key无效或未授权。请检查API Key配置。');
+      }
+      
+      // 处理其他错误
       if (!response.ok) {
-        throw new Error(`API请求失败: ${response.status}`);
+        const errorText = await response.text();
+        let errorMessage = `API请求失败: ${response.status}`;
+        
+        try {
+          const errorJson = JSON.parse(errorText);
+          if (errorJson.error && errorJson.error.message) {
+            errorMessage = `API请求失败: ${errorJson.error.message}`;
+          }
+        } catch (e) {
+          // 忽略JSON解析错误
+        }
+        
+        throw new Error(errorMessage);
       }
 
       const result = await response.json();
@@ -204,7 +261,13 @@ const PersonalAssistant = () => {
       
     } catch (err) {
       console.error('分析失败详情:', err);
-      setError(err.message || '获取分析失败');
+      const errorMessage = err.message || '获取分析失败';
+      setError(errorMessage);
+      
+      // 如果是429错误，重置lastRequestTime以便用户等待后重试
+      if (errorMessage.includes('429') || errorMessage.includes('频率超限')) {
+        setLastRequestTime(0);
+      }
       
       // 尝试加载缓存数据（仅在缓存未过期时）
       try {
